@@ -133,32 +133,38 @@
     display: flex;
     align-items: center;
     margin: 0.4rem 0;
+    padding: 0.55rem 0.75rem;
+    min-height: 44px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    background: #fff;
   }
-  .status-box {
-    width: 30px;
-    height: 30px;
-    min-width: 30px;
-    margin-right: 0.75rem;
-    border: 1px solid #aaa;
-    border-radius: 4px;
-    text-align: center;
-    line-height: 30px;
+  .checklist-item.tappable {
     cursor: pointer;
     user-select: none;
-    background: #fff;
-    font-size: 1.05rem;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
   }
-  .status-box:focus-visible {
+  .checklist-item.tappable:active { filter: brightness(0.95); }
+  .checklist-item.tappable:focus-visible {
     outline: 2px solid #2563eb;
     outline-offset: 2px;
   }
-  .status-box[data-state="green"] {
+  .checklist-item[data-state="green"] {
     background: var(--green);
     border-color: var(--green-border);
   }
-  .status-box[data-state="yellow"] {
+  .checklist-item[data-state="yellow"] {
     background: var(--yellow);
     border-color: var(--yellow-border);
+  }
+  .status-mark {
+    margin-left: 0.6rem;
+    min-width: 1.2rem;
+    text-align: center;
+    font-weight: bold;
+    font-size: 1.1rem;
   }
   .item-text {
     flex: 1;
@@ -276,7 +282,7 @@
   <div id="local-file-warning" style="display:none; background:#fff7ed; border:1px solid #fdba74; color:#9a3412; border-radius:6px; padding:0.6rem 1rem; font-size:0.8rem; margin-bottom:1rem; text-align:center;"></div>
   <div id="checklist-library-list"></div>
   <div id="backup-warning" style="display:none; background:#fef2f2; border:1px solid #fca5a5; color:#991b1b; border-radius:6px; padding:0.6rem 1rem; font-size:0.8rem; margin-top:1rem; text-align:center;"></div>
-  <div id="build-stamp" style="text-align:center; font-size:0.7rem; color:#aaa; margin-top:0.5rem;">App version 2026-11-07 (iPad hosting / offline)</div>
+  <div id="build-stamp" style="text-align:center; font-size:0.7rem; color:#aaa; margin-top:0.5rem;">App version 2026-11-08 (tap-row buttons)</div>
   <div class="import-row">
     <button id="import-checklist-btn">Import checklist or backup from file</button>
     <input type="file" id="import-checklist-input" style="display:none" />
@@ -290,7 +296,7 @@
 <div class="subtitle" id="template-info" style="font-weight: bold;"></div>
 
 <div class="legend">
-  <b>*</b> = Transit item &mdash; must be done every time, also if the aircraft has been without power (AC power down).
+  <b>*</b> = Transit item &mdash; must be done every time, also if the aircraft has been without power (AC power down).<br>Tap an item to change its status: white → green ✓ → yellow ! (deviation) → green ✓ → white.
 </div>
 
 <div class="edit-banner" id="edit-banner" style="display:none;">
@@ -919,19 +925,23 @@
         const currentState = CYCLE[currentStep];
 
         const row = document.createElement("div");
-        row.className = "checklist-item";
+        row.className = "checklist-item" + (editMode ? "" : " tappable");
+        row.dataset.state = currentState;
+        row.dataset.step = currentStep;
 
-        const box = document.createElement("div");
-        box.className = "status-box";
-        box.dataset.state = currentState;
-        box.dataset.step = currentStep;
-        box.textContent = STATE_LABEL[currentState];
-        box.tabIndex = 0;
-        box.setAttribute("role", "button");
-        box.setAttribute("aria-label", "Status for " + item.text);
+        const statusName = (st) => st === "green" ? "OK" : st === "yellow" ? "deviation" : "not checked";
+        const statusMark = document.createElement("span");
+        statusMark.className = "status-mark";
+        statusMark.textContent = STATE_LABEL[currentState];
+        if (!editMode) {
+          row.tabIndex = 0;
+          row.setAttribute("role", "button");
+          row.setAttribute("aria-label", item.text + " — " + statusName(currentState));
+        }
 
         const cycle = () => {
-          const cur = parseInt(box.dataset.step, 10) || 0;
+          if (editMode) return;
+          const cur = parseInt(row.dataset.step, 10) || 0;
           const nextStep = (cur + 1) % CYCLE.length;
           const next = CYCLE[nextStep];
 
@@ -941,9 +951,10 @@
             return !s || s.status === "empty";
           });
 
-          box.dataset.step = nextStep;
-          box.dataset.state = next;
-          box.textContent = STATE_LABEL[next];
+          row.dataset.step = nextStep;
+          row.dataset.state = next;
+          statusMark.textContent = STATE_LABEL[next];
+          row.setAttribute("aria-label", item.text + " — " + statusName(next));
           state[key] = { status: next, step: nextStep };
 
           if (wasSectionUntouched && next !== "empty") {
@@ -966,8 +977,9 @@
           updateProgress();
           updateSectionTimeDisplay(details, section);
         };
-        box.addEventListener("click", cycle);
-        box.addEventListener("keydown", (e) => {
+        row.addEventListener("click", cycle);
+        row.addEventListener("keydown", (e) => {
+          if (editMode || e.target !== row) return;
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             cycle();
@@ -1005,8 +1017,8 @@
           }
         });
 
-        row.appendChild(box);
         row.appendChild(text);
+        row.appendChild(statusMark);
 
         if (editMode) {
           const transitLabel = document.createElement("label");
